@@ -1,0 +1,822 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// 1. USERS, AUTH, CONSENT & AUDIT
+// ==========================================
+
+model User {
+  id                 String   @id @default(cuid())
+  fullName           String
+  mobile             String   @unique
+  email              String?  @unique
+  passwordHash       String
+  role               String   @default("CUSTOMER") // CUSTOMER | FAMILY | CAREGIVER | ADMIN | OPS_MANAGER
+  preferredLanguage  String   @default("en") // en | hi
+  avatarUrl          String?
+  dateOfBirth        String?
+  gender             String?
+  address            String?
+  city               String?
+  state              String?
+  pinCode            String?
+  emailVerified      Boolean  @default(false)
+  mobileVerified     Boolean  @default(false)
+  emergencyName      String?
+  emergencyPhone     String?
+  relationshipToCare String?
+  servicePreferences String?
+  referralCode       String   @unique
+  referredByCode     String?
+  consentMarketing   Boolean  @default(false)
+  consentVoiceData   Boolean  @default(false)
+  consentPrivacy     Boolean  @default(true)
+  deletionRequested  Boolean  @default(false)
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  careRecipients     CareRecipient[]       @relation("OwnerRecipients")
+  familyAuthsGiven   FamilyAuthorization[] @relation("GrantorUser")
+  familyAuthsAccess  FamilyAuthorization[] @relation("FamilyMemberUser")
+  caregiverProfile   Caregiver?
+  bookingsCreated    Booking[]             @relation("BookingCustomer")
+  payments           Payment[]
+  subscriptions      Subscription[]
+  reviews            Review[]
+  notifications      Notification[]
+  supportTickets     SupportTicket[]
+  incidentsReported  Incident[]            @relation("IncidentReporter")
+  bookmarks          CareTipBookmark[]
+  auditLogs          AuditLog[]
+  referralsSent      Referral[]            @relation("ReferrerUser")
+  referralsReceived  Referral[]            @relation("ReferredUser")
+  eligibilityReviews EligibilityReview[]
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actorRole  String?
+  action     String
+  entityType String
+  entityId   String?
+  details    String?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id])
+}
+
+// ==========================================
+// 2. MULTI-CITY, SERVICE AREAS & PILOT CONFIG
+// ==========================================
+
+model City {
+  id                 String    @id @default(cuid())
+  name               String    @unique
+  slug               String    @unique
+  state              String
+  country            String    @default("India")
+  region             String    @default("Other")
+  isPilot            Boolean   @default(false)
+  isActive           Boolean   @default(false)
+  demoActive         Boolean   @default(true)
+  availabilityStatus String    @default("COMING_SOON") // ACTIVE | LIMITED | COMING_SOON | UNAVAILABLE
+  isMetro            Boolean   @default(false)
+  caregiverCapacity  Int       @default(0)
+  adminApproved      Boolean   @default(false)
+  launchDate         DateTime?
+  centerLat          Float?
+  centerLng          Float?
+  supportHours       String    @default("08:00 AM - 08:00 PM")
+  serviceHours       String    @default("06:00 AM - 09:00 PM")
+  dailyCap           Int       @default(25)
+  seoTitle           String?
+  seoDesc            String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  serviceAreas   ServiceArea[]
+  pricingConfigs PricingConfig[]
+  bookings       Booking[]
+  caregivers     Caregiver[]
+  campaigns      Coupon[]
+}
+
+model CityExpansionRequest {
+  id               String   @id @default(cuid())
+  cityName         String
+  pinCode          String?
+  contactInfo      String
+  note             String?
+  status           String   @default("PENDING") // PENDING | REVIEWED
+  createdAt        DateTime @default(now())
+}
+
+model ServiceArea {
+  id           String   @id @default(cuid())
+  cityId       String
+  name         String
+  pinCodes     String   // JSON array of PIN codes e.g. ["800001","800013"]
+  travelCharge Int      @default(0)
+  centerLat    Float?
+  centerLng    Float?
+  radiusKm     Float    @default(10)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  city City @relation(fields: [cityId], references: [id], onDelete: Cascade)
+}
+
+// ==========================================
+// 3. ELIGIBILITY, SERVICES, ADD-ONS & PRICING
+// ==========================================
+
+model EligibilityRule {
+  id                   String   @id @default(cuid())
+  minAutoEligibleAge   Int      @default(60)
+  minConditionAge      Int      @default(40)
+  maxConditionAge      Int      @default(59)
+  requireConditionNote Boolean  @default(true)
+  allowBelowMinReview  Boolean  @default(true)
+  isActive             Boolean  @default(true)
+  updatedBy            String?
+  updatedAt            DateTime @updatedAt
+}
+
+model EligibilityReview {
+  id            String   @id @default(cuid())
+  userId        String
+  recipientName String
+  recipientAge  Int
+  reasonNote    String?
+  status        String   @default("PENDING") // PENDING | APPROVED | REJECTED
+  adminNote     String?
+  reviewedBy    String?
+  reviewedAt    DateTime?
+  createdAt     DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+model Service {
+  id              String   @id @default(cuid())
+  slug            String   @unique
+  nameEn          String
+  nameHi          String
+  descriptionEn   String
+  descriptionHi   String
+  inclusionsEn    String   // JSON array
+  exclusionsEn    String   // JSON array
+  defaultDuration Int      @default(60) // minutes
+  basePrice1Hr    Int      @default(399)
+  basePrice2Hr    Int      @default(649)
+  basePrice3Hr    Int      @default(899)
+  isActive        Boolean  @default(true)
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  pricingConfigs PricingConfig[]
+  bookingItems   BookingServiceItem[]
+}
+
+model AddOn {
+  id            String   @id @default(cuid())
+  slug          String   @unique
+  nameEn        String
+  nameHi        String
+  descriptionEn String
+  price         Int
+  extraMinutes  Int      @default(0)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+}
+
+model PricingConfig {
+  id        String   @id @default(cuid())
+  cityId    String
+  serviceId String
+  price1Hr  Int
+  price2Hr  Int
+  price3Hr  Int
+  extra30   Int      @default(200)
+  extra60   Int      @default(350)
+  isActive  Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+
+  city    City    @relation(fields: [cityId], references: [id], onDelete: Cascade)
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@unique([cityId, serviceId])
+}
+
+model TaxConfig {
+  id             String   @id @default(cuid())
+  taxName        String   @default("GST")
+  sacCode        String   @default("999799")
+  ratePercent    Float    @default(0) // 0 until CA/GST review enables it
+  isTaxEnabled   Boolean  @default(false)
+  legalNote      String   @default("Tax applicability pending CA/GST professional review.")
+  updatedAt      DateTime @updatedAt
+}
+
+// ==========================================
+// 4. CARE RECIPIENTS & FAMILY AUTHORIZATION
+// ==========================================
+
+model CareRecipient {
+  id                   String   @id @default(cuid())
+  ownerUserId          String
+  fullName             String
+  relationship         String   @default("Parent")
+  age                  Int
+  gender               String   // FEMALE | MALE | OTHER
+  contactPhone         String?
+  address              String
+  city                 String
+  pinCode              String
+  mobilityNeeds        String?
+  personalCareNeeds    String?
+  allergiesPrecautions String?
+  emergencyContactName String
+  emergencyContactPhone String
+  caregiverGenderPref  String   @default("ANY") // ANY | FEMALE | MALE
+  specialInstructions  String?
+  consentCareReports   Boolean  @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  ownerUser      User                  @relation("OwnerRecipients", fields: [ownerUserId], references: [id])
+  familyAccess   FamilyAuthorization[]
+  bookings       Booking[]
+  subscriptions  Subscription[]
+}
+
+model FamilyAuthorization {
+  id              String   @id @default(cuid())
+  recipientId     String
+  grantorUserId   String
+  familyUserId    String
+  relationship    String
+  canBook         Boolean  @default(true)
+  canViewReports  Boolean  @default(true)
+  canViewInvoices Boolean  @default(true)
+  status          String   @default("ACTIVE") // ACTIVE | REVOKED
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  recipient   CareRecipient @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+  grantorUser User          @relation("GrantorUser", fields: [grantorUserId], references: [id])
+  familyUser  User          @relation("FamilyMemberUser", fields: [familyUserId], references: [id])
+
+  @@unique([recipientId, familyUserId])
+}
+
+// ==========================================
+// 5. CAREGIVERS, RECRUITMENT & TRAINING
+// ==========================================
+
+model Caregiver {
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  cityId             String?
+  gender             String   // FEMALE | MALE | OTHER
+  photoUrl           String?
+  bio                String?
+  experienceYears    Int      @default(0)
+  languages          String   // JSON array ["hi","en"]
+  approvedServices   String   // JSON array of service slugs
+  serviceAreas       String   // JSON array of PIN codes or locality names
+  availabilitySlots  String   // JSON object of weekday availability
+  verificationStatus String   @default("PENDING") // PENDING | VERIFIED | REJECTED | EXPIRED | REVERIFICATION_REQUIRED
+  trainingStatus     String   @default("PENDING") // PENDING | IN_PROGRESS | COMPLETED
+  isAvailable        Boolean  @default(true)
+  isSuspended        Boolean  @default(false)
+  ratingAverage      Float    @default(0)
+  ratingCount        Int      @default(0)
+  commissionPercent  Float    @default(20) // Platform commission %
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  user               User                 @relation(fields: [userId], references: [id])
+  city               City?                @relation(fields: [cityId], references: [id])
+  documents          CaregiverDocument[]
+  trainingRecords    TrainingCompletion[]
+  bookings           Booking[]
+  reviews            Review[]
+  payouts            CaregiverPayout[]
+  careReports        CareReport[]
+}
+
+model CaregiverApplication {
+  id                 String   @id @default(cuid())
+  fullName           String
+  mobile             String
+  email              String?
+  gender             String
+  city               String
+  pinCode            String
+  education          String
+  experienceYears    Int      @default(0)
+  previousEmployment String?
+  skills             String   // JSON array
+  languages          String   // JSON array
+  referenceName      String?
+  referencePhone     String?
+  referenceVerified  Boolean  @default(false)
+  idDocType          String?
+  idDocLast4         String?
+  interviewDate      DateTime?
+  status             String   @default("APPLIED") // APPLIED | UNDER_REVIEW | VERIFICATION_PENDING | TRAINING_PENDING | APPROVED | REJECTED | SUSPENDED
+  adminNotes         String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+model CaregiverDocument {
+  id          String    @id @default(cuid())
+  caregiverId String
+  docType     String    // AADHAAR_MASKED | PAN_MASKED | POLICE_VERIFICATION | TRAINING_CERT
+  docRef      String    // Never expose publicly
+  status      String    @default("PENDING") // PENDING | VERIFIED | REJECTED | EXPIRED
+  expiresAt   DateTime?
+  verifiedBy  String?
+  createdAt   DateTime  @default(now())
+
+  caregiver Caregiver @relation(fields: [caregiverId], references: [id], onDelete: Cascade)
+}
+
+model TrainingModule {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  titleEn     String
+  titleHi     String
+  topic       String
+  contentEn   String
+  contentHi   String
+  quizJson    String   // JSON array of {question, options, correctIndex}
+  isMandatory Boolean  @default(true)
+  refresherDays Int    @default(180)
+  createdAt   DateTime @default(now())
+
+  completions TrainingCompletion[]
+}
+
+model TrainingCompletion {
+  id           String    @id @default(cuid())
+  caregiverId  String
+  moduleId     String
+  scorePercent Int       @default(0)
+  passed       Boolean   @default(false)
+  certUrl      String?
+  completedAt  DateTime  @default(now())
+  refresherDue DateTime?
+
+  caregiver Caregiver      @relation(fields: [caregiverId], references: [id], onDelete: Cascade)
+  module    TrainingModule @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+
+  @@unique([caregiverId, moduleId])
+}
+
+// ==========================================
+// 6. BOOKINGS, RECURRING, MATCHING & CARE REPORTS
+// ==========================================
+
+model Booking {
+  id                     String    @id @default(cuid())
+  bookingCode            String    @unique
+  customerId             String
+  recipientId            String
+  cityId                 String
+  caregiverId            String?
+  preferredCaregiverId   String?
+  subscriptionId         String?
+  recurringGroupId       String?
+  scheduledDate          DateTime
+  timeSlot               String    // e.g. "09:00 AM"
+  durationMinutes        Int       @default(60)
+  caregiverGenderPref    String    @default("ANY")
+  instructions           String?
+  addressSnapshot        String
+  formattedAddress       String?
+  houseFlatNo            String?
+  streetLocality         String?
+  landmark               String?
+  cityNameSnapshot       String?
+  stateSnapshot          String?
+  pinCode                String
+  latitude               Float?
+  longitude              Float?
+  status                 String    @default("PENDING")
+  // Statuses: PENDING | ELIGIBILITY_REVIEW_REQUIRED | CONFIRMED | CAREGIVER_ASSIGNMENT_PENDING |
+  // CAREGIVER_ASSIGNED | CAREGIVER_ON_THE_WAY | SERVICE_STARTED | SERVICE_COMPLETED |
+  // CANCELLATION_REQUESTED | CANCELLED | PAYMENT_PENDING | PAYMENT_SUCCESSFUL |
+  // PAYMENT_FAILED | REFUND_PENDING | REFUNDED | DISPUTED
+  paymentMethod          String    @default("UPI") // UPI | COD
+  paymentStatus          String    @default("AWAITING_PAYMENT")
+  baseAmount             Int
+  addOnAmount            Int       @default(0)
+  extraDurationAmount    Int       @default(0)
+  travelCharge           Int       @default(0)
+  discountAmount         Int       @default(0)
+  couponCode             String?
+  taxRatePercent         Float     @default(0)
+  taxAmount              Int       @default(0)
+  totalAmount            Int
+  platformCommissionAmt  Int       @default(0)
+  caregiverEarningAmt    Int       @default(0)
+  consentVerifiedAtVisit Boolean   @default(false)
+  arrivalOtp             String?
+  arrivalOtpVerifiedAt   DateTime?
+  completionOtp          String?
+  completionOtpVerifiedAt DateTime?
+  checkInAt              DateTime?
+  checkOutAt             DateTime?
+  checkInLocationNote    String?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  customer       User                 @relation("BookingCustomer", fields: [customerId], references: [id])
+  recipient      CareRecipient        @relation(fields: [recipientId], references: [id])
+  city           City                 @relation(fields: [cityId], references: [id])
+  caregiver      Caregiver?           @relation(fields: [caregiverId], references: [id])
+  subscription   Subscription?        @relation(fields: [subscriptionId], references: [id])
+  serviceItems   BookingServiceItem[]
+  addOnItems     BookingAddOnItem[]
+  timeline       BookingTimeline[]
+  payment        Payment?
+  invoice        Invoice?
+  careReport     CareReport?
+  review         Review?
+  payout         CaregiverPayout?
+}
+
+model BookingServiceItem {
+  id        String @id @default(cuid())
+  bookingId String
+  serviceId String
+  title     String
+  price     Int
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  service Service @relation(fields: [serviceId], references: [id])
+}
+
+model BookingAddOnItem {
+  id        String @id @default(cuid())
+  bookingId String
+  addOnId   String
+  title     String
+  price     Int
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+}
+
+model BookingTimeline {
+  id        String   @id @default(cuid())
+  bookingId String
+  status    String
+  note      String
+  actorId   String?
+  actorRole String?
+  createdAt DateTime @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+}
+
+model RecurringSchedule {
+  id           String    @id @default(cuid())
+  customerId   String
+  recipientId  String
+  frequency    String    // DAILY | WEEKLY | WEEKDAYS | CUSTOM
+  weekdaysJson String?   // e.g. ["MON","WED","FRI"]
+  timeSlot     String
+  durationMins Int       @default(60)
+  status       String    @default("ACTIVE") // ACTIVE | PAUSED | CANCELLED
+  nextRunDate  DateTime
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+model CareReport {
+  id                 String   @id @default(cuid())
+  bookingId          String   @unique
+  caregiverId        String
+  servicePerformed   String
+  visitStartTime     String
+  visitEndTime       String
+  tasksCompleted     String   // JSON array
+  observations       String
+  familyAttentionReq Boolean  @default(false)
+  familyAttentionNote String?
+  incidentFlagged    Boolean  @default(false)
+  createdAt          DateTime @default(now())
+
+  booking   Booking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  caregiver Caregiver @relation(fields: [caregiverId], references: [id])
+}
+
+// ==========================================
+// 7. SUBSCRIPTIONS, PAYMENTS, INVOICES & PAYOUTS
+// ==========================================
+
+model SubscriptionPlan {
+  id               String   @id @default(cuid())
+  slug             String   @unique
+  name             String   // Basic | Standard | Premium | Custom
+  visitsPerMonth   Int
+  visitDurationMin Int      @default(60)
+  price            Int
+  validityDays     Int      @default(30)
+  includedServices String   // JSON array
+  cancellationRule String
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+
+  subscriptions Subscription[]
+}
+
+model Subscription {
+  id              String   @id @default(cuid())
+  userId          String
+  recipientId     String
+  planId          String
+  status          String   @default("ACTIVE") // ACTIVE | PAUSED | EXPIRED | CANCELLED
+  visitsRemaining Int
+  startDate       DateTime @default(now())
+  endDate         DateTime
+  paymentMode     String   @default("UPI")
+  createdAt       DateTime @default(now())
+
+  user      User             @relation(fields: [userId], references: [id])
+  recipient CareRecipient    @relation(fields: [recipientId], references: [id])
+  plan      SubscriptionPlan @relation(fields: [planId], references: [id])
+  bookings  Booking[]
+}
+
+model PaymentSettings {
+  id                  String   @id @default(cuid())
+  businessUpiId       String?
+  businessDisplayName String   @default("Care Saathi")
+  isUpiEnabled        Boolean  @default(true)
+  isCodEnabled        Boolean  @default(true)
+  updatedBy           String?
+  updatedAt           DateTime @updatedAt
+}
+
+model Payment {
+  id               String    @id @default(cuid())
+  bookingId        String?   @unique
+  subscriptionId   String?
+  userId           String
+  amount           Int
+  currency         String    @default("INR")
+  paymentMethod    String    @default("UPI") // UPI | COD
+  paymentStatus    String    @default("AWAITING_PAYMENT")
+  // UPI statuses: AWAITING_PAYMENT | PAYMENT_SUBMITTED | VERIFICATION_PENDING | PAYMENT_VERIFIED | PAYMENT_FAILED | REFUND_INITIATED | REFUNDED
+  // COD statuses: COD_PENDING | CASH_COLLECTED | COD_COLLECTION_DISPUTED | PAYMENT_COMPLETED
+  upiApp           String?
+  upiTransactionId String?   @unique
+  paymentProof     String?
+  verifiedBy       String?
+  verifiedAt       DateTime?
+  rejectionReason  String?
+  codCollectedBy   String?
+  codCollectedAt   DateTime?
+  codNotes         String?
+  refundAmount     Int?
+  refundReason     String?
+  refundedAt       DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  booking Booking? @relation(fields: [bookingId], references: [id])
+  user    User     @relation(fields: [userId], references: [id])
+}
+
+model Invoice {
+  id            String   @id @default(cuid())
+  invoiceNumber String   @unique
+  bookingId     String   @unique
+  subtotal      Int
+  discount      Int      @default(0)
+  taxName       String   @default("GST")
+  sacCode       String?
+  taxRate       Float    @default(0)
+  taxAmount     Int      @default(0)
+  totalAmount   Int
+  issuedAt      DateTime @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id])
+}
+
+model CaregiverPayout {
+  id                String    @id @default(cuid())
+  caregiverId       String
+  bookingId         String    @unique
+  grossAmount       Int
+  commissionAmount  Int
+  netPayable        Int
+  status            String    @default("PENDING") // PENDING | APPROVED | PAID
+  approvedBy        String?
+  paidAt            DateTime?
+  payoutReference   String?
+  createdAt         DateTime  @default(now())
+
+  caregiver Caregiver @relation(fields: [caregiverId], references: [id])
+  booking   Booking   @relation(fields: [bookingId], references: [id])
+}
+
+model OperationalExpense {
+  id          String   @id @default(cuid())
+  category    String   // MARKETING | OPERATIONS | GATEWAY_FEES | TRAINING | OTHER
+  description String
+  amount      Int
+  city        String?
+  incurredAt  DateTime @default(now())
+  recordedBy  String?
+}
+
+// ==========================================
+// 8. REVIEWS, CARE TIPS & NOTIFICATIONS
+// ==========================================
+
+model Review {
+  id                  String   @id @default(cuid())
+  bookingId           String   @unique
+  customerId          String
+  caregiverId         String
+  overallRating       Int      // 1-5
+  behaviourRating     Int
+  punctualityRating   Int
+  professionalRating  Int
+  communicationRating Int
+  comment             String?
+  isVerifiedBooking   Boolean  @default(true)
+  isModerated         Boolean  @default(false)
+  moderationReason    String?
+  reportedConcern     String?
+  createdAt           DateTime @default(now())
+
+  booking   Booking   @relation(fields: [bookingId], references: [id])
+  customer  User      @relation(fields: [customerId], references: [id])
+  caregiver Caregiver @relation(fields: [caregiverId], references: [id])
+}
+
+model CareTip {
+  id         String   @id @default(cuid())
+  slug       String   @unique
+  category   String
+  titleEn    String
+  titleHi    String
+  summaryEn  String
+  summaryHi  String
+  contentEn  String
+  contentHi  String
+  imageUrl   String?
+  isFeatured Boolean  @default(false)
+  isPublished Boolean @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  bookmarks CareTipBookmark[]
+}
+
+model CareTipBookmark {
+  id        String   @id @default(cuid())
+  userId    String
+  tipId     String
+  createdAt DateTime @default(now())
+
+  user User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tip  CareTip @relation(fields: [tipId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, tipId])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  channel   String   @default("IN_APP") // IN_APP | SMS | WHATSAPP | EMAIL
+  eventType String
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  deliveryStatus String @default("SENT") // SENT | QUEUED | PROVIDER_NOT_CONFIGURED | FAILED
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ==========================================
+// 9. SAFETY, INCIDENTS, SUPPORT, CRM, COUPONS, PARTNERS & LEGAL
+// ==========================================
+
+model Incident {
+  id                 String    @id @default(cuid())
+  reporterUserId     String
+  bookingId          String?
+  category           String    // ACCIDENT | SAFETY_CONCERN | MISCONDUCT | SERVICE_QUALITY | PRIVACY | SOS
+  severity           String    @default("MEDIUM") // LOW | MEDIUM | HIGH | CRITICAL
+  description        String
+  status             String    @default("OPEN") // OPEN | INVESTIGATING | ESCALATED | RESOLVED
+  investigationNotes String?
+  resolvedBy         String?
+  resolvedAt         DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  reporter User @relation("IncidentReporter", fields: [reporterUserId], references: [id])
+}
+
+model SupportTicket {
+  id         String   @id @default(cuid())
+  userId     String
+  bookingId  String?
+  category   String   // BOOKING | PAYMENT | CAREGIVER | GENERAL
+  subject    String
+  message    String
+  status     String   @default("OPEN") // OPEN | IN_PROGRESS | RESOLVED | CLOSED
+  adminReply String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+model Lead {
+  id             String   @id @default(cuid())
+  name           String
+  phone          String
+  city           String?
+  source         String   // WEBSITE | GOOGLE_SEARCH | GBP | SOCIAL | REFERRAL | HOSPITAL | SENIOR_COMMUNITY | CORPORATE
+  status         String   @default("NEW") // NEW | CONTACTED | QUALIFIED | CONVERTED | LOST
+  followUpNote   String?
+  convertedUserId String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model Coupon {
+  id               String   @id @default(cuid())
+  code             String   @unique
+  discountType     String   // PERCENT | FIXED
+  discountValue    Int
+  minBookingAmount Int      @default(0)
+  maxUses          Int      @default(100)
+  usedCount        Int      @default(0)
+  cityId           String?
+  expiresAt        DateTime
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+
+  city City? @relation(fields: [cityId], references: [id])
+}
+
+model Referral {
+  id             String    @id @default(cuid())
+  referrerUserId String
+  referredUserId String
+  rewardAmount   Int       @default(150)
+  status         String    @default("PENDING") // PENDING | VERIFIED | REWARDED
+  verifiedAt     DateTime?
+  createdAt      DateTime  @default(now())
+
+  referrerUser User @relation("ReferrerUser", fields: [referrerUserId], references: [id])
+  referredUser User @relation("ReferredUser", fields: [referredUserId], references: [id])
+}
+
+model Partnership {
+  id          String   @id @default(cuid())
+  orgName     String
+  partnerType String   // HOSPITAL | CLINIC | PHYSIO | SENIOR_COMMUNITY | SOCIETY | CORPORATE_HR | NGO
+  contactName String
+  contactPhone String
+  contactEmail String?
+  city        String
+  status      String   @default("ENQUIRY") // ENQUIRY | ACTIVE | PAUSED | CLOSED
+  contractRef String?
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model LegalDocument {
+  id          String    @id @default(cuid())
+  title       String
+  docType     String    // REGISTRATION | TAX | CAREGIVER_AGREEMENT | TERMS | PRIVACY | CONSENT | CODE_OF_CONDUCT | INSURANCE | PARTNERSHIP
+  version     String    @default("1.0")
+  fileRef     String
+  status      String    @default("DRAFT_PENDING_LEGAL_REVIEW")
+  expiresAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
