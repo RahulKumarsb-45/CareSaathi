@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+:root {
+  --bg-warm: #faf8f5;
+  --bg-card: #ffffff;
+  --text-main: #1d2927;
+  --text-secondary: #64736f;
+  --teal-primary: #0f625d;
+  --teal-dark: #084c48;
+  --soft-mint: #e7f2ef;
+  --border-warm: #e7e1d9;
+}
+
+html,
+body {
+  max-width: 100%;
+  overflow-x: hidden;
+  background-color: var(--bg-warm);
+  color: var(--text-main);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.6;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #0f625d;
+  outline-offset: 2px;
+}
+
+.high-contrast {
+  --bg-warm: #000000;
+  --bg-card: #121212;
+  --text-main: #ffffff;
+  --text-secondary: #e5e5e5;
+  --teal-primary: #2dd4bf;
+  --teal-dark: #14b8a6;
+  --border-warm: #ffffff;
+}
+
+.high-contrast body,
+.high-contrast main,
+.high-contrast header,
+.high-contrast footer {
+  background-color: #000000 !important;
+  color: #ffffff !important;
+}
+
+.small-text {
+  font-size: 92%;
+}
+
+.large-text {
+  font-size: 118%;
+}
+
+.large-text button,
+.large-text input,
+.large-text select,
+.large-text textarea {
+  font-size: 1.05rem;
+}
